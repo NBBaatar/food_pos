@@ -83,7 +83,8 @@ export function ProfilePage(): JSX.Element {
   };
 
   const changePassword = (): void => {
-    if (!currentPassword) {
+    // Нэг удаагийн кодоор эхэлсэн сесс дээр л одоогийн нууц үг шаардахгүй
+    if (!user?.oneTimeSession && !currentPassword) {
       toast.error('Одоогийн нууц үгээ оруулна уу');
       return;
     }
@@ -199,19 +200,23 @@ export function ProfilePage(): JSX.Element {
             <CardHeader>
               <CardTitle>Нууц үг солих</CardTitle>
               <p className="text-xs text-muted-foreground">
-                Одоогийн нууц үгээ баталгаажуулж, шинэ нууц үгээ 8+ тэмдэгтээр оруулна.
+                {user?.oneTimeSession
+                  ? 'Нэг удаагийн кодоор нэвтэрсэн байна. Одоогийн нууц үг шаардахгүй — шинэ нууц үгээ 8+ тэмдэгтээр тогтооно уу.'
+                  : 'Одоогийн нууц үгээ баталгаажуулж, шинэ нууц үгээ 8+ тэмдэгтээр оруулна.'}
               </p>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <Label>Одоогийн нууц үг</Label>
-                <Input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  autoComplete="current-password"
-                />
-              </div>
+              {user?.oneTimeSession ? null : (
+                <div className="space-y-1.5">
+                  <Label>Одоогийн нууц үг</Label>
+                  <Input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label>Шинэ нууц үг</Label>
                 <Input

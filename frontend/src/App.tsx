@@ -43,7 +43,7 @@ export function App(): JSX.Element {
             booting ? (
               <Splash />
             ) : user ? (
-              <Navigate to={user.mustChangePassword ? '/profile' : '/dashboard'} replace />
+              <Navigate to="/dashboard" replace />
             ) : (
               <LoginPage />
             )

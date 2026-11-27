@@ -86,7 +86,7 @@ export function UsersPage(): JSX.Element {
   const [editUser, setEditUser] = useState<UserListItem | null>(null);
   const [editForm, setEditForm] = useState<FormState>(EMPTY_FORM);
   const [photoBusy, setPhotoBusy] = useState(false);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
+  const [tempPassword, setTempPassword] = useState<{ value: string; oneTime: boolean } | null>(null);
   const [permUser, setPermUser] = useState<UserListItem | null>(null);
   const [permDraft, setPermDraft] = useState<Record<string, boolean> | null>(null);
 
@@ -158,7 +158,7 @@ export function UsersPage(): JSX.Element {
       unit: item.unit ?? '',
       position: item.position ?? '',
       photoUrl: item.photoUrl ?? null,
-      cardUid: item.cardUid ?? '',
+      cardUid: item.cardUid === null ? '' : String(item.cardUid),
     });
     setEditUser(item);
   };
@@ -170,6 +170,7 @@ export function UsersPage(): JSX.Element {
       if (!form.allLocations && form.locationIds.length === 0) {
         throw new Error('Дор хаяж нэг байршил сонгоно уу');
       }
+      if (!form.cardUid.trim()) throw new Error('Картын UID оруулна уу');
       return usersApi.create({
         employeeNo: form.employeeNo.trim(),
         lastName: form.lastName.trim(),
@@ -184,7 +185,7 @@ export function UsersPage(): JSX.Element {
         unit: form.unit.trim() || undefined,
         position: form.position.trim() || undefined,
         photoUrl: form.photoUrl ?? undefined,
-        cardUid: form.cardUid.trim() || undefined,
+        cardUid: Number(form.cardUid),
         password: form.password.trim() || undefined,
       });
     },
@@ -192,7 +193,7 @@ export function UsersPage(): JSX.Element {
       toast.success('Хэрэглэгч нэмэгдлээ');
       setCreateOpen(false);
       setForm(EMPTY_FORM);
-      if (data.temporaryPassword) setTempPassword(data.temporaryPassword);
+      if (data.temporaryPassword) setTempPassword({ value: data.temporaryPassword, oneTime: false });
       await invalidate();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -233,9 +234,9 @@ export function UsersPage(): JSX.Element {
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const resetMutation = useMutation({
-    mutationFn: (user: UserListItem) => usersApi.resetPassword(user.id),
-    onSuccess: (data) => setTempPassword(data.temporaryPassword),
+  const oneTimePasswordMutation = useMutation({
+    mutationFn: (user: UserListItem) => usersApi.oneTimePassword(user.id),
+    onSuccess: (data) => setTempPassword({ value: data.temporaryPassword, oneTime: true }),
     onError: (error: Error) => toast.error(error.message),
   });
 
@@ -459,9 +460,9 @@ export function UsersPage(): JSX.Element {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Нууц үг сэргээх"
-                            disabled={resetMutation.isPending}
-                            onClick={() => resetMutation.mutate(item)}
+                            title="Нэг удаагийн нэвтрэх нууц үг"
+                            disabled={oneTimePasswordMutation.isPending}
+                            onClick={() => oneTimePasswordMutation.mutate(item)}
                           >
                             <KeyRound className="size-4" />
                           </Button>
@@ -651,9 +652,13 @@ export function UsersPage(): JSX.Element {
             <div className="space-y-1.5">
               <Label>Картын UID *</Label>
               <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
                 value={form.cardUid}
                 onChange={(event) => setForm({ ...form, cardUid: event.target.value })}
-                placeholder="04A1B2C300"
+                placeholder="4123000001"
                 className="font-mono"
                 required
               />
@@ -956,11 +961,17 @@ export function UsersPage(): JSX.Element {
       <Dialog open={Boolean(tempPassword)} onOpenChange={(open) => !open && setTempPassword(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Түр зуурын нууц үг</DialogTitle>
-            <DialogDescription>Энэ нууц үгийг хэрэглэгчид дамжуулна уу. Дахин харагдахгүй.</DialogDescription>
+            <DialogTitle>
+              {tempPassword?.oneTime ? 'Нэг удаагийн нэвтрэх нууц үг' : 'Түр зуурын нууц үг'}
+            </DialogTitle>
+            <DialogDescription>
+              {tempPassword?.oneTime
+                ? 'Энэ кодоор хэрэглэгч нэг удаа нэвтэрч, дараа нь өөрийн нууц үгээ тогтооно. Үндсэн нууц үг өөрчлөгдөхгүй. 24 цагийн дотор хүчинтэй.'
+                : 'Энэ нууц үгийг хэрэглэгчид дамжуулна уу. Дахин харагдахгүй.'}
+            </DialogDescription>
           </DialogHeader>
           <p className="rounded-xl border border-white/10 bg-white/[0.05] px-4 py-3 text-center font-mono text-lg tracking-wider">
-            {tempPassword}
+            {tempPassword?.value}
           </p>
           <DialogFooter>
             <Button onClick={() => setTempPassword(null)}>Ойлголоо</Button>

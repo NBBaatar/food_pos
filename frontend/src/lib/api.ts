@@ -254,8 +254,10 @@ export const usersApi = {
   update: (id: string, input: Record<string, unknown>) =>
     request<{ user: UserListItem }>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(input) }),
   toggleStatus: (id: string) => request<{ user: UserListItem }>(`/users/${id}/status`, { method: 'PATCH' }),
-  resetPassword: (id: string) =>
-    request<{ temporaryPassword: string }>(`/users/${id}/reset-password`, { method: 'POST' }),
+  oneTimePassword: (id: string) =>
+    request<{ temporaryPassword: string; expiresAt: string }>(`/users/${id}/one-time-password`, {
+      method: 'POST',
+    }),
   permissions: (id: string) => request<UserPermissions>(`/users/${id}/permissions`),
   setPermissions: (id: string, overrides: PermissionOverride[]) =>
     request<UserPermissions>(`/users/${id}/permissions`, {
@@ -322,7 +324,7 @@ export const scansApi = {
 };
 
 export async function submitScan(payload: {
-  cardUid: string;
+  cardUid: number;
   locationId: string;
 }): Promise<ScanResult> {
   // Киоск төхөөрөмж хариу хүлээж гацахаас сэргийлж 15 секундын хязгаар тавина.

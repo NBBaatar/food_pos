@@ -19,8 +19,10 @@ export interface AuthUser {
   position: string | null;
   photoUrl: string | null;
   permissions: Permission[];
-  /** Түр нууц үгээр нэвтэрсэн — профайлд нууц үг солих хүртэл бусад API хаалттай */
+  /** Нууц үгээ солихыг зөвлөж байгаа (эрх хаахгүй, зөвхөн санамж) */
   mustChangePassword: boolean;
+  /** Одоогийн сесс нь нэг удаагийн кодоор эхэлсэн — одоогийн нууц үг шаардахгүй */
+  oneTimeSession: boolean;
 }
 
 export interface UserPermissions {
@@ -48,14 +50,14 @@ export interface UserListItem {
   photoUrl: string | null;
   /** Карт уншуулж болох байршлууд; хоосон = бүх байршилд зөвшөөрнө */
   locationIds: string[];
-  cardUid: string | null;
+  cardUid: number | null;
   cardStatus: CardStatus | null;
   createdAt: string;
 }
 
 export interface CardListItem {
   id: string;
-  uid: string;
+  uid: number;
   label: string | null;
   status: CardStatus;
   holderId: string | null;
@@ -89,7 +91,7 @@ export interface ScanRow {
   id: string;
   mealId: string | null;
   voidedAt: string | null;
-  cardUid: string;
+  cardUid: number;
   cardId: string | null;
   userId: string | null;
   userName: string | null;
@@ -114,7 +116,7 @@ export interface MealRecordRow {
   userId: string;
   userName: string;
   employeeNo: string;
-  cardUid: string;
+  cardUid: number;
   periodCode: PeriodCode;
   businessDate: string;
   scannedAt: string;
@@ -247,7 +249,7 @@ export interface ScanResult {
   unit: string | null;
   position: string | null;
   photoUrl: string | null;
-  cardUid: string;
+  cardUid: number;
   /** Давхардсан үед өмнөх уншилтын байршил болон цаг */
   previousLocationId?: string | null;
   previousLocationName?: string | null;

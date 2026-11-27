@@ -26,6 +26,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
+/** Админы олгосон нэг удаагийн нэвтрэх кодын хүчинтэй хугацаа */
+export const ONE_TIME_PASSWORD_TTL_MS = 24 * 60 * 60 * 1000;
+
 export function generatePassword(length = 10): string {
   const bytes = randomBytes(length);
   let out = '';

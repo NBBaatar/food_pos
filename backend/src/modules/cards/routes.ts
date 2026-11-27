@@ -15,7 +15,7 @@ const router = Router();
 router.use(authenticate);
 
 const CARD_SELECT = `
-  SELECT c.id, c.uid, c.label, c.status,
+  SELECT c.id, c.uid::float8 AS uid, c.label, c.status,
          h.user_id AS "holderId",
          CASE WHEN h.user_id IS NULL THEN NULL ELSE h.last_name || ' ' || h.first_name END AS "holderName",
          h.assigned_at AS "assignedAt",
@@ -56,7 +56,7 @@ router.get('/', requirePermission(PERMISSIONS.CARD_READ), async (req, res) => {
   }
   if (input.search) {
     const like = param(params, `%${input.search}%`);
-    where.push(`(c.uid ILIKE ${like} OR c.label ILIKE ${like}
+    where.push(`(c.uid::text ILIKE ${like} OR c.label ILIKE ${like}
       OR EXISTS (
         SELECT 1 FROM card_assignments ca JOIN users u ON u.id = ca.user_id
          WHERE ca.card_id = c.id AND ca.released_at IS NULL
@@ -83,7 +83,7 @@ router.get('/', requirePermission(PERMISSIONS.CARD_READ), async (req, res) => {
 
 router.post('/', requirePermission(PERMISSIONS.CARD_MANAGE), async (req, res) => {
   const input = parseBody(createCardSchema, req);
-  const uid = input.uid.trim().toUpperCase();
+  const uid = input.uid;
 
   try {
     const cardId = await withTransaction(async (client) => {
@@ -252,8 +252,8 @@ router.post('/:id/unblock', requirePermission(PERMISSIONS.CARD_MANAGE), async (r
 });
 
 router.get('/:id/history', requirePermission(PERMISSIONS.CARD_READ), async (req, res) => {
-  const card = await one<{ id: string; uid: string; status: string; label: string | null }>(
-    'SELECT id, uid, status, label FROM cards WHERE id = $1::uuid',
+  const card = await one<{ id: string; uid: number; status: string; label: string | null }>(
+    'SELECT id, uid::float8 AS uid, status, label FROM cards WHERE id = $1::uuid',
     [pathId(req.params.id)],
   );
   if (!card) throw new AppError(404, 'Карт олдсонгүй', 'NOT_FOUND');

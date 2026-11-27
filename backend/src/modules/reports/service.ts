@@ -405,7 +405,7 @@ export async function detailed(filters: ReportFilters): Promise<DetailedReportRo
            OR (u.last_name || ' ' || u.first_name) ILIKE $9
            OR (u.first_name || ' ' || u.last_name) ILIKE $9
            OR EXISTS (SELECT 1 FROM cards c JOIN card_assignments ca ON ca.card_id = c.id
-                       WHERE ca.user_id = u.id AND ca.released_at IS NULL AND c.uid ILIKE $9))
+                       WHERE ca.user_id = u.id AND ca.released_at IS NULL AND c.uid::text ILIKE $9))
     ORDER BY "accTotal" DESC, u.last_name ASC, u.first_name ASC, u.id ASC
     `,
     [
@@ -445,7 +445,7 @@ export interface DetailedScanRow {
   companyName: string | null;
   departmentName: string | null;
   periodCode: string | null;
-  cardUid: string;
+  cardUid: number;
   decision: string;
   reason: string | null;
   locationName: string | null;
@@ -468,7 +468,7 @@ export async function detailedScans(filters: ReportFilters): Promise<DetailedSca
            co.name AS "companyName",
            d.name AS "departmentName",
            p.code::text AS "periodCode",
-           s.card_uid AS "cardUid",
+           s.card_uid::float8 AS "cardUid",
            s.decision::text AS "decision",
            s.reason,
            l.name AS "locationName",
@@ -493,7 +493,7 @@ export async function detailedScans(filters: ReportFilters): Promise<DetailedSca
             OR u.employee_no ILIKE $8
             OR (u.last_name || ' ' || u.first_name) ILIKE $8
             OR (u.first_name || ' ' || u.last_name) ILIKE $8
-            OR s.card_uid ILIKE $8)
+            OR s.card_uid::text ILIKE $8)
      ORDER BY s.scanned_at ASC, s.id ASC
      LIMIT ${DETAILED_SCAN_LIMIT}
     `,
@@ -554,7 +554,7 @@ export async function detailedByLocation(filters: ReportFilters): Promise<Detail
               OR u.employee_no ILIKE $8
               OR (u.last_name || ' ' || u.first_name) ILIKE $8
               OR (u.first_name || ' ' || u.last_name) ILIKE $8
-              OR s.card_uid ILIKE $8)
+              OR s.card_uid::text ILIKE $8)
          AND ($9::uuid IS NULL OR s.location_id = $9::uuid)
        GROUP BY s.location_id
     ), meal_agg AS (
@@ -580,7 +580,7 @@ export async function detailedByLocation(filters: ReportFilters): Promise<Detail
               OR u.employee_no ILIKE $8
               OR (u.last_name || ' ' || u.first_name) ILIKE $8
               OR (u.first_name || ' ' || u.last_name) ILIKE $8
-              OR s.card_uid ILIKE $8)
+              OR s.card_uid::text ILIKE $8)
          AND ($9::uuid IS NULL OR s.location_id = $9::uuid)
        GROUP BY s.location_id
     ), combined AS (

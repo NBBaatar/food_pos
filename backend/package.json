@@ -11,6 +11,7 @@
     "test": "vitest run",
     "db:setup": "tsx db/setup.ts",
     "db:seed": "tsx db/seed.ts",
+    "db:make-admin": "tsx db/make-admin.ts",
     "db:reset": "npm run db:setup && npm run db:seed"
   },
   "dependencies": {

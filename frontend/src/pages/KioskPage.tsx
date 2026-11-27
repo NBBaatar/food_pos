@@ -120,6 +120,11 @@ export function KioskPage(): JSX.Element {
     async (rawUid: string): Promise<void> => {
       const uid = rawUid.trim();
       if (!uid || busy || pendingLocationId) return;
+      if (!/^\d+$/.test(uid)) {
+        setError('Картын UID зөвхөн тоо байх ёстой.');
+        setResult(null);
+        return;
+      }
       if (!activeLocationId) {
         setError('Эхлээд байршлаа сонгоно уу.');
         return;
@@ -128,7 +133,7 @@ export function KioskPage(): JSX.Element {
       setBusy(true);
       setError(null);
       try {
-        const response = await submitScan({ cardUid: uid.toUpperCase(), locationId: activeLocationId });
+        const response = await submitScan({ cardUid: Number(uid), locationId: activeLocationId });
         setResult(response);
         await queryClient.invalidateQueries({ queryKey: ['scans', 'recent', activeLocationId] });
       } catch (err) {
@@ -359,9 +364,10 @@ export function KioskPage(): JSX.Element {
             <div className="flex gap-2">
               <Input
                 ref={inputRef}
+                inputMode="numeric"
                 value={cardUid}
                 onChange={(event) => setCardUid(event.target.value)}
-                placeholder="Картын UID (жишээ: 04A1B2C300)"
+                placeholder="Картын UID (жишээ: 4123000001)"
                 className="h-12 text-base"
                 autoFocus
                 autoComplete="off"

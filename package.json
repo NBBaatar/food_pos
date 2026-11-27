@@ -15,7 +15,8 @@
     "typecheck": "npm run typecheck -w @foodpos/api && npm run typecheck -w @foodpos/web",
     "test": "npm run test -w @foodpos/api",
     "db:setup": "npm run db:setup -w @foodpos/api",
-    "db:seed": "npm run db:seed -w @foodpos/api"
+    "db:seed": "npm run db:seed -w @foodpos/api",
+    "db:make-admin": "npm run db:make-admin -w @foodpos/api --"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",

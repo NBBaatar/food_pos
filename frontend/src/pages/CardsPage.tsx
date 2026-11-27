@@ -72,7 +72,7 @@ export function CardsPage(): JSX.Element {
   const createMutation = useMutation({
     mutationFn: () =>
       cardsApi.create({
-        uid: createForm.uid.trim().toUpperCase(),
+        uid: Number(createForm.uid),
         label: createForm.label.trim() || undefined,
         userId: createForm.userId === 'none' ? null : createForm.userId,
       }),
@@ -313,10 +313,14 @@ export function CardsPage(): JSX.Element {
             <div className="space-y-1.5">
               <Label>Картын UID</Label>
               <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
                 value={createForm.uid}
                 onChange={(event) => setCreateForm({ ...createForm, uid: event.target.value })}
                 className="font-mono"
-                placeholder="04A1B2C3D4"
+                placeholder="4123000001"
                 required
               />
             </div>

@@ -61,8 +61,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS position text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS photo_url text;
 -- Системд нэвтрэх эрхтэй болон зөвхөн карт эзэмшигч хэрэглэгчийг ялгана
 ALTER TABLE users ADD COLUMN IF NOT EXISTS can_login boolean NOT NULL DEFAULT true;
--- Түр нууц үгээр нэвтэрсэн хэрэглэгчийг нууц үг солих хүртэл хязгаарлана
+-- Хэрэглэгч нууц үгээ солихыг зөвлөж буйг тэмдэглэнэ (эрх хаахгүй, зөвхөн санамж)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password boolean NOT NULL DEFAULT false;
+-- Админы олгосон нэг удаагийн нэвтрэх код. Үндсэн password_hash-ыг хөндөхгүй:
+-- зөвхөн нэг нэвтрэлтэд хэрэглэгдэж, үүссэн сесс logout хүртэл хүчинтэй.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS one_time_password_hash text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS one_time_password_expires_at timestamptz;
 -- Хэрэглэгчийг туслан гүйцэтгэгч компанид хамааруулна
 ALTER TABLE users ADD COLUMN IF NOT EXISTS company_id uuid REFERENCES companies (id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS users_company_id_idx ON users (company_id);
@@ -105,7 +109,8 @@ CREATE TABLE IF NOT EXISTS user_permissions (
 
 CREATE TABLE IF NOT EXISTS cards (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  uid           text NOT NULL UNIQUE,
+  -- Карт уншигч зөвхөн тоон UID уншдаг тул бүхэл тоо
+  uid           bigint NOT NULL UNIQUE,
   label         text,
   status        text NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'BLOCKED', 'LOST')),
   issued_at     timestamptz NOT NULL DEFAULT now(),
@@ -115,8 +120,7 @@ CREATE TABLE IF NOT EXISTS cards (
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
--- UID-г том/жижиг үсгийн ялгаагүй давхардуулахгүй
-CREATE UNIQUE INDEX IF NOT EXISTS cards_uid_upper ON cards (upper(uid));
+
 
 CREATE TABLE IF NOT EXISTS card_assignments (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -180,7 +184,7 @@ CREATE TABLE IF NOT EXISTS scan_events (
   idempotency_key text UNIQUE,
   device_id       uuid REFERENCES devices (id),
   location_id     uuid REFERENCES locations (id),
-  card_uid        text NOT NULL,
+  card_uid        bigint NOT NULL,
   card_id         uuid REFERENCES cards (id),
   user_id         uuid REFERENCES users (id),
   scanned_at      timestamptz(3) NOT NULL,
@@ -197,6 +201,57 @@ CREATE TABLE IF NOT EXISTS scan_events (
 CREATE INDEX IF NOT EXISTS scan_events_business_date_period_id_idx ON scan_events (business_date, period_id);
 CREATE INDEX IF NOT EXISTS scan_events_user_id_business_date_idx ON scan_events (user_id, business_date);
 CREATE INDEX IF NOT EXISTS scan_events_card_uid_idx ON scan_events (card_uid);
+
+-- UID нь зөвхөн тоон утгатай (карт уншигч цифр уншдаг). Хуучин текст баганыг
+-- bigint болгоно. Тоон бус (жишээ нь хуучин seed-ийн hex) UID-д давтагдашгүй
+-- шинэ тоо олгож, уншилтын түүхтэй холбоог нь хадгална.
+DO $$
+DECLARE
+  next_uid bigint;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'cards' AND column_name = 'uid' AND data_type <> 'bigint'
+  ) THEN
+    DROP INDEX IF EXISTS cards_uid_upper;
+    SELECT GREATEST(
+             COALESCE(MAX(NULLIF(regexp_replace(uid, '\D', '', 'g'), '')::bigint), 0),
+             9000000000
+           ) + 1
+      INTO next_uid
+      FROM cards;
+    CREATE TEMP TABLE legacy_card_uid ON COMMIT DROP AS
+      SELECT id,
+             uid AS old_uid,
+             (next_uid + row_number() OVER (ORDER BY created_at, id))::bigint AS new_uid
+        FROM cards
+       WHERE uid !~ '^\d+$';
+    UPDATE scan_events s
+       SET card_uid = m.new_uid::text
+      FROM legacy_card_uid m
+     WHERE s.card_uid = m.old_uid;
+    UPDATE cards c
+       SET uid = m.new_uid::text
+      FROM legacy_card_uid m
+     WHERE c.id = m.id;
+    ALTER TABLE cards ALTER COLUMN uid TYPE bigint USING uid::bigint;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'scan_events' AND column_name = 'card_uid' AND data_type <> 'bigint'
+  ) THEN
+    -- Цифргүй хуучин утгыг (жишээ нь гараар оруулсан үсэг) md5-ээр тогтвортой тоо болгоно
+    ALTER TABLE scan_events
+      ALTER COLUMN card_uid TYPE bigint
+      USING COALESCE(
+        NULLIF(regexp_replace(card_uid, '\D', '', 'g'), '')::bigint,
+        ('x' || substr(md5(card_uid), 1, 15))::bit(60)::bigint
+      );
+  END IF;
+END $$;
 -- Хуучин DB-д байршлын холбоосыг нэмнэ (idempotent)
 ALTER TABLE scan_events ADD COLUMN IF NOT EXISTS location_id uuid REFERENCES locations (id);
 -- Шинэ decision утгыг хуучин CHECK-тэй DB-д ч зөвшөөрнө
@@ -255,8 +310,12 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
   revoked_at timestamptz,
   ip         text,
   user_agent text,
+  -- Нэг удаагийн кодоор эхэлсэн сесс. Сессийн туршид роль дээрх эрх хэвээр
+  -- үйлчилж, зөвхөн нууц үг солихдоо одоогийн нууц үг шаардахгүй.
+  one_time_session boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS one_time_session boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS refresh_tokens_user_id_idx ON refresh_tokens (user_id);
 
 CREATE TABLE IF NOT EXISTS audit_logs (

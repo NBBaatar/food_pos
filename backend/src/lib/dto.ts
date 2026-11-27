@@ -22,12 +22,12 @@ export interface UserRow {
   /** Зөвшөөрөгдсөн байршлын id-ууд; хоосон = бүх байршил */
   locationIds: string[] | null;
   mustChangePassword: boolean;
-  cardUid: string | null;
+  cardUid: number | null;
   cardStatus: string | null;
   createdAt: Date;
 }
 
-export function toAuthUser(user: UserRow, permissions: Permission[]): AuthUser {
+export function toAuthUser(user: UserRow, permissions: Permission[], oneTimeSession = false): AuthUser {
   return {
     id: user.id,
     employeeNo: user.employeeNo,
@@ -44,6 +44,7 @@ export function toAuthUser(user: UserRow, permissions: Permission[]): AuthUser {
     photoUrl: user.photoUrl ?? null,
     permissions,
     mustChangePassword: user.mustChangePassword,
+    oneTimeSession,
   };
 }
 
@@ -74,7 +75,7 @@ export function toUserListItem(user: UserRow): UserListItem {
 
 export interface CardRow {
   id: string;
-  uid: string;
+  uid: number;
   label: string | null;
   status: string;
   holderId: string | null;
@@ -98,7 +99,7 @@ export function toCardListItem(card: CardRow): CardListItem {
 
 export interface ScanRowDb {
   id: string;
-  cardUid: string;
+  cardUid: number;
   cardId: string | null;
   userId: string | null;
   userName: string | null;

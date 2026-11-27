@@ -6,18 +6,20 @@ import type { Role } from '@shared/permissions';
 export interface AccessPayload {
   sub: string;
   role: Role;
+  /** Нэг удаагийн кодоор эхэлсэн сесс */
+  oneTime: boolean;
 }
 
-export function signAccessToken(userId: string, role: Role): string {
+export function signAccessToken(userId: string, role: Role, oneTime = false): string {
   const options: SignOptions = { expiresIn: env.ACCESS_TOKEN_TTL as SignOptions['expiresIn'] };
-  return jwt.sign({ sub: userId, role }, env.JWT_SECRET, options);
+  return jwt.sign({ sub: userId, role, oneTime }, env.JWT_SECRET, options);
 }
 
 export function verifyAccessToken(token: string): AccessPayload | null {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET);
     if (typeof payload === 'string' || !payload.sub) return null;
-    return { sub: String(payload.sub), role: payload.role as Role };
+    return { sub: String(payload.sub), role: payload.role as Role, oneTime: payload.oneTime === true };
   } catch {
     return null;
   }

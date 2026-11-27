@@ -156,8 +156,11 @@ async function main(): Promise<void> {
   const departments = await Promise.all(
     DEPARTMENTS.map((d) =>
       one<{ id: string; name: string }>(
-        `INSERT INTO departments (name, code) VALUES ($1, $2)
-         ON CONFLICT (name) DO UPDATE SET code = EXCLUDED.code
+        // Одоо байгаа DB-д ижил кодтой өөр хэлтэс байж болно (гараар үүсгэсэн).
+        // Тийм тохиолдолд кодыг NULL-аар үлдээж, хэрэглэгчийн хэлтсийг хөндөхгүй.
+        `INSERT INTO departments (name, code)
+         VALUES ($1, CASE WHEN EXISTS (SELECT 1 FROM departments WHERE code = $2) THEN NULL ELSE $2 END)
+         ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
          RETURNING id, name`,
         [d.name, d.code],
       ),
@@ -235,7 +238,7 @@ async function main(): Promise<void> {
     [staffHash, departmentByName.get('Борлуулалт')!, avatarDataUrl(2)],
   );
 
-  const staff: { id: string; cardUid: string; active: boolean }[] = [];
+  const staff: { id: string; cardUid: number; active: boolean }[] = [];
 
   for (let i = 0; i < CARD_COUNT; i += 1) {
     const lastName = LAST_NAMES[i % LAST_NAMES.length]!;
@@ -272,7 +275,8 @@ async function main(): Promise<void> {
       ],
     );
 
-    const uid = `04${(0xa1b2c300 + i * 17).toString(16).toUpperCase().padStart(8, '0')}`;
+    // Карт уншигч зөвхөн тоон UID уншдаг
+    const uid = 4100000001 + i;
     const card = await one<{ id: string }>(
       `INSERT INTO cards (uid, label, status) VALUES ($1, $2, 'ACTIVE')
        ON CONFLICT (uid) DO UPDATE SET label = EXCLUDED.label, status = 'ACTIVE'
@@ -399,7 +403,7 @@ async function main(): Promise<void> {
   }
   await recordScan(
     {
-      cardUid: 'DEADBEEF99',
+      cardUid: 9999999999,
       scannedAt: ubTime(today, 12, 30).toISOString(),
       source: 'KIOSK',
       locationId: locationIds[0]!,

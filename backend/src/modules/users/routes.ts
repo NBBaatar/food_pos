@@ -13,7 +13,7 @@ import { execute, one, query, withTransaction } from '../../db/pool';
 import { writeAudit } from '../../lib/audit';
 import { toUserListItem, type UserRow } from '../../lib/dto';
 import { AppError } from '../../lib/errors';
-import { generatePassword, hashPassword } from '../../lib/password';
+import { generatePassword, hashPassword, ONE_TIME_PASSWORD_TTL_MS } from '../../lib/password';
 import { loadPermissionOverrides } from '../../lib/permissions';
 import { isUniqueViolation, limitOffset, param } from '../../lib/sql';
 import { addDaysIso, businessDateFor } from '../../lib/time';
@@ -44,7 +44,7 @@ const USER_COLUMNS = `
   u.company_id AS "companyId", co.name AS "companyName",
   COALESCE((SELECT json_agg(ul.location_id::text ORDER BY ul.location_id)
               FROM user_locations ul WHERE ul.user_id = u.id), '[]'::json) AS "locationIds",
-  c.uid AS "cardUid", c.status AS "cardStatus", u.created_at AS "createdAt"
+  c.uid::float8 AS "cardUid", c.status AS "cardStatus", u.created_at AS "createdAt"
 `;
 
 async function findUserById(id: string): Promise<UserRow | null> {
@@ -156,12 +156,11 @@ router.post('/', requirePermission(PERMISSIONS.USER_CREATE), async (req, res) =>
       }
 
       if (input.cardUid) {
-        const uid = input.cardUid.trim().toUpperCase();
         const card = await client.query<{ id: string; status: string }>(
           `INSERT INTO cards (uid, label) VALUES ($1, $2)
            ON CONFLICT (uid) DO UPDATE SET uid = EXCLUDED.uid
            RETURNING id, status`,
-          [uid, `${input.lastName} ${input.firstName}`],
+          [input.cardUid, `${input.lastName} ${input.firstName}`],
         );
         const cardRow = card.rows[0]!;
         if (cardRow.status !== 'ACTIVE') {
@@ -241,12 +240,12 @@ router.get('/:id', requirePermission(PERMISSIONS.USER_READ), async (req, res) =>
     ),
     query<{
       id: string;
-      uid: string;
+      uid: number;
       status: string;
       assignedAt: Date;
       releasedAt: Date | null;
     }>(
-      `SELECT c.id, c.uid, c.status, ca.assigned_at AS "assignedAt", ca.released_at AS "releasedAt"
+      `SELECT c.id, c.uid::float8 AS uid, c.status, ca.assigned_at AS "assignedAt", ca.released_at AS "releasedAt"
          FROM card_assignments ca
          JOIN cards c ON c.id = ca.card_id
         WHERE ca.user_id = $1::uuid
@@ -412,6 +411,8 @@ router.patch('/:id', requirePermission(PERMISSIONS.USER_UPDATE), async (req, res
   if (input.password) {
     sets.push(`password_hash = ${param(params, await hashPassword(input.password))}`);
     sets.push('must_change_password = false');
+    // Шинэ нууц үг тавихад өмнө олгосон нэг удаагийн код хүчингүй болно
+    sets.push('one_time_password_hash = NULL', 'one_time_password_expires_at = NULL');
   }
   if (sets.length === 0 && input.locationIds === undefined) {
     throw new AppError(400, 'Өөрчлөх талбар байхгүй', 'NO_CHANGES');
@@ -507,29 +508,44 @@ router.patch('/:id/status', requirePermission(PERMISSIONS.USER_DEACTIVATE), asyn
   res.json({ user: toUserListItem(updated) });
 });
 
-router.post('/:id/reset-password', requirePermission(PERMISSIONS.USER_UPDATE), async (req, res) => {
+/**
+ * Нэг удаагийн нэвтрэх нууц үг үүсгэнэ. Энэ код нь хэрэглэгчийн үндсэн
+ * нууц үгийг (password_hash) болон идэвхтэй сессийг өөрчлөхгүй — зөвхөн нэг
+ * удаа нэвтрэхэд хэрэглэгдэж, дараа нь нууц үгээ солихыг шаардана.
+ */
+router.post('/:id/one-time-password', requirePermission(PERMISSIONS.USER_UPDATE), async (req, res) => {
   const actor = req.auth!;
-  const target = await one<{ id: string; role: string }>(
-    'SELECT id, role FROM users WHERE id = $1::uuid AND deleted_at IS NULL',
+  const target = await one<{ id: string; role: string; canLogin: boolean }>(
+    'SELECT id, role, can_login AS "canLogin" FROM users WHERE id = $1::uuid AND deleted_at IS NULL',
     [pathId(req.params.id)],
   );
   if (!target) throw new AppError(404, 'Хэрэглэгч олдсонгүй', 'NOT_FOUND');
   if (target.role === 'ADMIN' && actor.role !== 'ADMIN') {
     throw new AppError(403, 'Админы нууц үгийг сэргээх эрх хүрэхгүй', 'FORBIDDEN');
   }
+  if (!target.canLogin) {
+    throw new AppError(400, 'Энэ хэрэглэгч системд нэвтрэх эрхгүй байна', 'NO_LOGIN_ACCESS');
+  }
 
-  const temporaryPassword = generatePassword(10);
+  const oneTimePassword = generatePassword(10);
+  const expiresAt = new Date(Date.now() + ONE_TIME_PASSWORD_TTL_MS);
   await execute(
-    `UPDATE users SET password_hash = $1, must_change_password = true, updated_at = now()
-      WHERE id = $2::uuid`,
-    [await hashPassword(temporaryPassword), target.id],
+    `UPDATE users
+        SET one_time_password_hash = $1, one_time_password_expires_at = $2,
+            failed_login_attempts = 0, locked_until = NULL, updated_at = now()
+      WHERE id = $3::uuid`,
+    [await hashPassword(oneTimePassword), expiresAt, target.id],
   );
-  await execute('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL', [
-    target.id,
-  ]);
-  await writeAudit({ actorId: actor.id, action: 'user.reset_password', entity: 'user', entityId: target.id, req });
+  await writeAudit({
+    actorId: actor.id,
+    action: 'user.one_time_password',
+    entity: 'user',
+    entityId: target.id,
+    after: { expiresAt: expiresAt.toISOString() },
+    req,
+  });
 
-  res.json({ temporaryPassword });
+  res.json({ temporaryPassword: oneTimePassword, expiresAt: expiresAt.toISOString() });
 });
 
 export default router;

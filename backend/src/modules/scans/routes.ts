@@ -17,7 +17,7 @@ const router = Router();
 
 const SCAN_SELECT = `
   SELECT s.id::text AS id,
-         s.card_uid AS "cardUid",
+         s.card_uid::float8 AS "cardUid",
          s.card_id AS "cardId",
          s.user_id AS "userId",
          CASE WHEN u.id IS NULL THEN NULL ELSE u.last_name || ' ' || u.first_name END AS "userName",
@@ -100,7 +100,7 @@ router.get('/', authenticate, requirePermission(PERMISSIONS.SCAN_READ), async (r
   if (input.period) where.push(`p.code = ${param(params, input.period)}`);
   if (input.search) {
     const like = param(params, `%${input.search}%`);
-    where.push(`(s.card_uid ILIKE ${like}
+    where.push(`(s.card_uid::text ILIKE ${like}
       OR u.first_name ILIKE ${like} OR u.last_name ILIKE ${like} OR u.employee_no ILIKE ${like})`);
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';

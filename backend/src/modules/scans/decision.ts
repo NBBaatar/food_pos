@@ -52,7 +52,7 @@ interface ScanLike {
   decision: string;
   businessDate: string;
   scannedAt: Date;
-  cardUid: string;
+  cardUid: number;
   periodCode: PeriodCode | null;
   userName: string | null;
   employeeNo: string | null;
@@ -134,7 +134,7 @@ async function findExistingByKey(idempotencyKey: string): Promise<ScanLike | nul
     `SELECT s.decision,
             to_char(s.business_date, 'YYYY-MM-DD') AS "businessDate",
             s.scanned_at AS "scannedAt",
-            s.card_uid AS "cardUid",
+            s.card_uid::float8 AS "cardUid",
             p.code AS "periodCode",
             CASE WHEN u.id IS NULL THEN NULL ELSE u.last_name || ' ' || u.first_name END AS "userName",
             u.employee_no AS "employeeNo",
@@ -150,7 +150,7 @@ async function findExistingByKey(idempotencyKey: string): Promise<ScanLike | nul
 }
 
 export async function recordScan(input: ScanInput, context: RecordScanContext = {}): Promise<ScanResult> {
-  const cardUid = input.cardUid.trim().toUpperCase();
+  const cardUid = input.cardUid;
   const serverNow = new Date();
   const parsed = input.scannedAt ? new Date(input.scannedAt) : serverNow;
   const reportedAt = Number.isNaN(parsed.getTime()) ? serverNow : parsed;
@@ -196,7 +196,7 @@ export async function recordScan(input: ScanInput, context: RecordScanContext = 
        LEFT JOIN users u ON u.id = a.user_id
        LEFT JOIN departments d ON d.id = u.department_id
        LEFT JOIN companies co ON co.id = u.company_id
-      WHERE upper(c.uid) = $1`,
+      WHERE c.uid = $1`,
     [cardUid],
   );
 
