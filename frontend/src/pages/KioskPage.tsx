@@ -373,6 +373,7 @@ export function KioskPage(): JSX.Element {
             <div className="flex gap-2">
               <Input
                 ref={inputRef}
+                type="password"
                 inputMode="numeric"
                 value={cardUid}
                 onChange={(event) => setCardUid(event.target.value.replace(/\D/g, ''))}
