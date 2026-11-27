@@ -193,7 +193,8 @@ export function KioskPage(): JSX.Element {
         setCardUid(bufferRef.current);
         return;
       }
-      if (event.key.length === 1) {
+      // Зөвхөн тоон UID хүлээж авна — чип цифрээс өөр утга илгээдэггүй
+      if (event.key.length === 1 && /\d/.test(event.key)) {
         bufferRef.current += event.key;
         setCardUid(bufferRef.current);
       }
@@ -366,7 +367,7 @@ export function KioskPage(): JSX.Element {
                 ref={inputRef}
                 inputMode="numeric"
                 value={cardUid}
-                onChange={(event) => setCardUid(event.target.value)}
+                onChange={(event) => setCardUid(event.target.value.replace(/\D/g, ''))}
                 placeholder="Картын UID (жишээ: 4123000001)"
                 className="h-12 text-base"
                 autoFocus
