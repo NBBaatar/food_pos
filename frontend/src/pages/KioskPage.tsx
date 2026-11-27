@@ -34,6 +34,14 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+/** Киоск дээр картын бүрэн дугаарыг харуулахгүй — зөвхөн сүүлийн 4 цифрийг үлдээнэ */
+function maskCardUid(uid: number | string | null | undefined): string {
+  if (uid === null || uid === undefined) return '—';
+  const digits = String(uid);
+  if (digits.length <= 4) return '••••';
+  return `${'•'.repeat(digits.length - 4)}${digits.slice(-4)}`;
+}
+
 function formatPreviousScanTime(iso: string): string {
   return new Date(iso).toLocaleString('mn-MN', {
     timeZone: 'Asia/Ulaanbaatar',
@@ -353,7 +361,7 @@ export function KioskPage(): JSX.Element {
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
                 {result.periodCode ? <span>{PERIOD_LABELS[result.periodCode]}</span> : null}
                 <span>· {result.businessDate}</span>
-                {!result.userName ? <span className="font-mono">· {result.cardUid}</span> : null}
+                {!result.userName ? <span className="font-mono">· {maskCardUid(result.cardUid)}</span> : null}
               </div>
               <p className="mt-3 text-[11px] text-muted-foreground/70">
                 Үр дүн {RESULT_VISIBLE_MS / 1000} секундын дараа автоматаар цэвэрлэгдэнэ.
@@ -436,7 +444,7 @@ export function KioskPage(): JSX.Element {
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                     {item.employeeNo ? <span className="mr-1.5">{item.employeeNo}</span> : null}
-                    <span className="font-mono">{item.cardUid}</span>
+                    <span className="font-mono">{maskCardUid(item.cardUid)}</span>
                   </p>
                   {item.companyName || item.departmentName ? (
                     <p className="truncate text-[11px] text-muted-foreground">
